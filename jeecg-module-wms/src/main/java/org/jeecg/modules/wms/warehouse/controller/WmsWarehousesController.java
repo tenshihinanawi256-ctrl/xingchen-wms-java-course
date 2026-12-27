@@ -1,12 +1,16 @@
 package org.jeecg.modules.wms.warehouse.controller;
 
+import java.io.InputStream;
 import java.util.Arrays;
+import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.jeecg.common.api.vo.Result;
+import org.jeecg.common.exception.JeecgBootBizTipException;
 import org.jeecg.common.system.query.QueryGenerator;
 import org.jeecg.modules.wms.warehouse.entity.WmsWarehouses;
 import org.jeecg.modules.wms.warehouse.service.IWmsWarehousesService;
+import org.jeecgframework.poi.excel.ExcelImportUtil;
+import org.jeecgframework.poi.excel.entity.ImportParams;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -16,6 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.jeecg.common.system.base.controller.JeecgController;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.servlet.ModelAndView;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,7 +53,7 @@ public class WmsWarehousesController extends JeecgController<WmsWarehouses, IWms
     @RequiresPermissions("warehouse:wms_warehouses:add")
     @PostMapping(value = "/add")
     public Result<String> add(@RequestBody WmsWarehouses wmsWarehouses) {
-        wmsWarehousesService.save(wmsWarehouses);
+        wmsWarehousesService.add(wmsWarehouses);
         return Result.OK("添加成功！");
     }
 
@@ -56,34 +62,25 @@ public class WmsWarehousesController extends JeecgController<WmsWarehouses, IWms
     @RequiresPermissions("warehouse:wms_warehouses:edit")
     @RequestMapping(value = "/edit", method = {RequestMethod.PUT, RequestMethod.POST})
     public Result<String> edit(@RequestBody WmsWarehouses wmsWarehouses) {
-        wmsWarehousesService.updateById(wmsWarehouses);
+        wmsWarehousesService.edit(wmsWarehouses);
         return Result.OK("编辑成功!");
     }
 
     @AutoLog(value = "仓库表-启用")
     @Operation(summary = "仓库表-启用")
     @RequiresPermissions("warehouse:wms_warehouses:edit")
-    @PutMapping(value = "/enable")
-    public Result<String> enable(@RequestBody WmsWarehouses wmsWarehouses) {
-        WmsWarehouses entity = wmsWarehousesService.getById(wmsWarehouses.getId());
-        if (entity == null) {
-            return Result.error("未找到对应数据");
-        }
-        entity.setStatus("ACTIVE");
-        wmsWarehousesService.updateById(entity);
+    @RequestMapping(value = "/enable", method = {RequestMethod.PUT, RequestMethod.POST})
+    public Result<String> enable(@RequestBody(required = false) WmsWarehouses warehouse) {
+        wmsWarehousesService.enable(warehouse == null ? null : warehouse.getId());
         return Result.OK("启用成功!");
     }
 
     @AutoLog(value = "仓库表-禁用")
     @Operation(summary = "仓库表-禁用")
-    @PutMapping(value = "/disable")
-    public Result<String> disable(@RequestBody WmsWarehouses wmsWarehouses) {
-        WmsWarehouses entity = wmsWarehousesService.getById(wmsWarehouses.getId());
-        if (entity == null) {
-            return Result.error("未找到对应数据");
-        }
-        entity.setStatus("INACTIVE");
-        wmsWarehousesService.updateById(entity);
+    @RequiresPermissions("warehouse:wms_warehouses:edit")
+    @RequestMapping(value = "/disable", method = {RequestMethod.PUT, RequestMethod.POST})
+    public Result<String> disable(@RequestBody(required = false) WmsWarehouses warehouse) {
+        wmsWarehousesService.disable(warehouse == null ? null : warehouse.getId());
         return Result.OK("禁用成功!");
     }
 
@@ -123,7 +120,26 @@ public class WmsWarehousesController extends JeecgController<WmsWarehouses, IWms
 
     @RequiresPermissions("warehouse:wms_warehouses:importExcel")
     @RequestMapping(value = "/importExcel", method = RequestMethod.POST)
-    public Result<?> importExcel(HttpServletRequest request, HttpServletResponse response) {
-        return super.importExcel(request, response, WmsWarehouses.class);
+    public Result<?> importExcel(MultipartHttpServletRequest request) {
+        MultipartFile file = request.getFileMap().values().stream().findFirst().orElse(null);
+        if (file == null || file.isEmpty()) {
+            return Result.error("请选择仓库导入文件");
+        }
+        ImportParams params = new ImportParams();
+        params.setTitleRows(2);
+        params.setHeadRows(1);
+        // 直接读上传流，避免 AutoPoi 把文件副本写到不可写的 JAR 类路径。
+        params.setNeedSave(false);
+        List<WmsWarehouses> rows;
+        try (InputStream input = file.getInputStream()) {
+            rows = ExcelImportUtil.importExcel(input, WmsWarehouses.class, params);
+        } catch (Exception e) {
+            throw new JeecgBootBizTipException("读取仓库文件失败，请核对表头和格式", e);
+        }
+        if (rows.isEmpty()) {
+            return Result.error("文件中没有仓库数据");
+        }
+        wmsWarehousesService.saveBatch(rows);
+        return Result.OK("文件导入成功！数据行数：" + rows.size());
     }
 }
