@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.jeecg.modules.wms.inorder.mapper.WmsReceiveTaskMapper">
+    <select id="isTenantUser" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM sys_user u JOIN sys_user_tenant ut ON u.id = ut.user_id
+            WHERE ut.tenant_id = #{tenantId} AND ut.status = '1' AND u.id = #{userId}
+              AND u.status = 1 AND u.del_flag = 0
+        )
+    </select>
+
+    <select id="listReceiving" resultType="org.jeecg.modules.wms.inorder.entity.WmsReceiveTask">
+        SELECT t.*, o.order_number AS stock_in_order_number, w.warehouse_name,
+               c.owner_name, p.product_name, u.realname AS operator_name
+        FROM wms_tasks t
+        JOIN wms_stock_in_orders o ON o.id = t.stock_in_order_id
+        LEFT JOIN wms_warehouses w ON w.id = t.target_warehouse_id
+        LEFT JOIN wms_cargo_owners c ON c.id = o.owner_id
+        LEFT JOIN wms_products p ON p.id = t.product_id
+        LEFT JOIN sys_user u ON u.id = t.operator
+        WHERE t.task_type = 'RECEIVING_TASK' AND t.tenant_id = #{tenantId}
+        <if test="filter.taskNumber != null and filter.taskNumber != ''">
+            AND t.task_number = #{filter.taskNumber}
+        </if>
+        <if test="filter.stockInOrderNumber != null and filter.stockInOrderNumber != ''">
+            AND o.order_number = #{filter.stockInOrderNumber}
+        </if>
+        <if test="filter.taskStatus != null and filter.taskStatus != ''">
+            AND t.task_status = #{filter.taskStatus}
+        </if>
+        <if test="filter.taskType != null and filter.taskType != ''">
+            AND t.task_type = #{filter.taskType}
+        </if>
+        ORDER BY t.create_time DESC, t.id DESC
+    </select>
+</mapper>

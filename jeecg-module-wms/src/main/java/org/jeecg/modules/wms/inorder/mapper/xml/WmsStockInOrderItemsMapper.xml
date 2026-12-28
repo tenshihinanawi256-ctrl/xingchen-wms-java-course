@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.jeecg.modules.wms.inorder.mapper.WmsStockInOrderItemsMapper">
+    <delete id="deleteByMainId">
+        DELETE FROM wms_stock_in_order_items WHERE order_id = #{mainId}
+    </delete>
+
+    <select id="selectByMainId" resultType="org.jeecg.modules.wms.inorder.entity.WmsStockInOrderItems">
+        SELECT i.*, p.product_name, p.product_code
+        FROM wms_stock_in_order_items i
+        LEFT JOIN wms_products p ON p.id = i.product_id
+        WHERE i.order_id = #{mainId}
+        ORDER BY i.id
+    </select>
+
+    <select id="countOwnerProducts" resultType="int">
+        SELECT COUNT(*) FROM wms_products
+        WHERE owner_id = #{ownerId} AND id IN
+        <foreach collection="ids" item="productId" open="(" separator="," close=")">
+            #{productId}
+        </foreach>
+    </select>
+</mapper>

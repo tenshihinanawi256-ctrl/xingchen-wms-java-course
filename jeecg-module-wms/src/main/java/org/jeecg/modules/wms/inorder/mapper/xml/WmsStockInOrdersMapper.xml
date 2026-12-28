@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.jeecg.modules.wms.inorder.mapper.WmsStockInOrdersMapper">
+    <!-- 所有写操作先锁同一张主单，防止审核与明细替换或重复派单交错。 -->
+    <select id="lockById" resultType="org.jeecg.modules.wms.inorder.entity.WmsStockInOrders">
+        SELECT * FROM wms_stock_in_orders WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <!-- Redis 当日计数丢失后，从已有的 ASN 号码恢复。 -->
+    <select id="maxOrderSequence" resultType="long">
+        SELECT COALESCE(MAX(CAST(SUBSTRING(order_number, 12) AS bigint)), 0)
+        FROM wms_stock_in_orders
+        WHERE order_number LIKE #{pattern}
+          AND SUBSTRING(order_number, 12) ~ '^[0-9]{4,18}$'
+    </select>
+</mapper>
